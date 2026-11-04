@@ -1471,8 +1471,11 @@
             var qtyNum = toNumber(s.quantity);
             var priceNum = toNumber(s.price);
             var feeNum = toNumber(s.fee || 0);
-            var totalNum = (qtyNum * priceNum) + feeNum;
-            var totalText = formatNumber(totalNum, 2) + (s.currency ? ' ' + escapeHtml(s.currency) : '');
+            var fallbackTotal = (qtyNum * priceNum) + feeNum;
+            var totalNum = toNumber(s.totalPaid);
+            if (s.totalPaid == null || s.totalPaid === '' || !isFinite(Number(s.totalPaid))) totalNum = fallbackTotal;
+            var totalCurrency = s.totalPaidCurrency || s.currency;
+            var totalText = formatNumber(totalNum, 2) + (totalCurrency ? ' ' + escapeHtml(totalCurrency) : '');
 
             return '<li data-id="' + escapeHtml(s.stockId || '') + '" data-userid="' + escapeHtml(s.userId || '') + '" data-tdate="' + escapeHtml(s.tdate || '') + '" data-stock="' + escapeHtml(s.stockName || '') + '" data-operation="' + escapeHtml(op) + '" data-qty="' + escapeHtml(s.quantity || '') + '" data-price="' + escapeHtml(s.price || '') + '" data-currency="' + escapeHtml(s.currency || '') + '" data-fee="' + escapeHtml(s.fee || 0) + '" data-feecurrency="' + escapeHtml(s.feeCurrency || s.currency || '') + '" data-note="' + escapeHtml(note) + '" data-from="' + escapeHtml(s.fromWallet || '') + '" data-to="' + escapeHtml(s.toWallet || '') + '">'
                 + '<div class="crypto-history-row">'

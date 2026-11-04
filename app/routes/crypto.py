@@ -812,6 +812,33 @@ def crypto_data():
     except Exception as e:
         print(f"Error fetching cryptos/wallets: {e}")
 
+    def _to_decimal_crypto_history(value) -> Decimal:
+        try:
+            if value is None:
+                return Decimal(0)
+            text = str(value).strip().replace(",", ".")
+            return Decimal(text) if text else Decimal(0)
+        except Exception:
+            return Decimal(0)
+
+    # Provide history totals in the transaction price currency. A fee may be
+    # denominated in fiat or in the crypto asset itself.
+    for tx in cryptos or []:
+        try:
+            tx_currency = _normalize_currency(tx.get("currency"), base_currency)
+            fee_currency = _normalize_currency(tx.get("feeCurrency"), tx_currency)
+            quantity = _to_decimal_crypto_history(tx.get("quantity", 0))
+            price = _to_decimal_crypto_history(tx.get("price", 0))
+            fee = _to_decimal_crypto_history(tx.get("fee", 0))
+            if fee_currency == "CRYPTO":
+                fee_in_tx_currency = fee * price
+            else:
+                fee_in_tx_currency = fee * _get_fx_rate(fee_currency, tx_currency)
+            tx["totalPaid"] = float((quantity * price) + fee_in_tx_currency)
+            tx["totalPaidCurrency"] = tx_currency
+        except Exception as e:
+            print(f"Error calculating crypto transaction total: {e}")
+
     # Map wallet names to ids to handle APIs that store walletName in fromWallet/toWallet.
     wallet_ids_set = set()
     wallet_id_by_name = {}

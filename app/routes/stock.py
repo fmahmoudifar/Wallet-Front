@@ -558,6 +558,8 @@ def stock_data():
             s["priceBase"] = float(price_major * fx_price)
             s["feeBase"] = float(fee_major * fx_fee)
             s["valuePaidBase"] = float((qty * price_major * fx_price) + (fee_major * fx_fee))
+            s["totalPaid"] = float((qty * price_major) + (fee_major * _get_fx_rate(fee_ccy, tx_ccy)))
+            s["totalPaidCurrency"] = tx_ccy
             s["baseCurrency"] = base_currency
             s["feeCurrency"] = fee_ccy
         except Exception:
