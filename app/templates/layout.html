@@ -204,6 +204,38 @@
             console.log('[Cache] Transaction changed — caches invalidated');
         };
 
+        // Warn before saving an amount whose currency differs from a selected wallet.
+        window.confirmWalletCurrencyMatch = function(form) {
+            if (!form) return true;
+
+            var amountCurrency = String(
+                (form.querySelector('[name="currency"]') || {}).value || ''
+            ).trim().toUpperCase();
+            if (!amountCurrency) return true;
+
+            var walletCurrencies = [];
+            form.querySelectorAll('select[name="fromWallet"], select[name="toWallet"]').forEach(function(select) {
+                if (!select.value) return;
+                var option = select.options[select.selectedIndex];
+                var text = String((option && option.textContent) || '');
+                var match = text.match(/(?:^| - )([A-Z]{3})\s*$/);
+                var currency = String((option && option.dataset && option.dataset.currency) || '').trim().toUpperCase();
+                if (!currency && match) currency = match[1].toUpperCase();
+                if (currency && walletCurrencies.indexOf(currency) < 0) walletCurrencies.push(currency);
+            });
+
+            var mismatches = walletCurrencies.filter(function(currency) {
+                return currency !== amountCurrency;
+            });
+            if (!mismatches.length) return true;
+
+            return window.confirm(
+                'The amount currency is ' + amountCurrency
+                + ', but the selected wallet currency is ' + mismatches.join(', ')
+                + '. Do you want to continue anyway?'
+            );
+        };
+
         console.log('[Cache] localStorage price+page cache initialized');
     })();
     </script>

@@ -256,6 +256,7 @@
                 if (w.walletType) label += ' - ' + w.walletType;
                 if (w.currency) label += ' - ' + w.currency;
                 opt.textContent = label;
+                opt.dataset.currency = String(w.currency || '').trim().toUpperCase();
                 sel.appendChild(opt);
             });
         });
@@ -691,6 +692,10 @@
                     e.preventDefault();
                     return false;
                 }
+                if (!window.confirmWalletCurrencyMatch(createForm)) {
+                    e.preventDefault();
+                    return false;
+                }
                 if (typeof window.markTransactionChanged === 'function') window.markTransactionChanged();
             });
         }
@@ -724,6 +729,7 @@
                 if (typeof validateTransfer === 'function' && !validateTransfer('update')) {
                     return false;
                 }
+                if (!window.confirmWalletCurrencyMatch(updateForm)) return false;
 
                 clearUpdateError();
 

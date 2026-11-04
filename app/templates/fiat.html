@@ -534,6 +534,7 @@
             return false;
         }
 
+        if (!window.confirmWalletCurrencyMatch(form)) return false;
         form.submit();
         return false;
     }
@@ -2416,7 +2417,7 @@
                 <strong>FX Transfer:</strong> Cross-currency transfer. Amount + fee deducted in From Wallet's currency, Received Amount credited in To Wallet's currency.
             </div>
         </div>
-        <form action="/fiat" method="POST" onsubmit="if(window.pageDataCache) window.pageDataCache.clearAll(); if(window.markTransactionChanged) window.markTransactionChanged();">
+        <form action="/fiat" method="POST" onsubmit="if(!window.confirmWalletCurrencyMatch(this)) return false; if(window.pageDataCache) window.pageDataCache.clearAll(); if(window.markTransactionChanged) window.markTransactionChanged();">
     <input type="hidden" name="isTemplate" value="N">
     <div>
     <label for="transType">Transaction Type:</label>
@@ -2614,7 +2615,7 @@
 <div id="updateTransDiv" class="block-update" style="display: none;">
     <h2 class="center-text" style="display:none;">Update Transaction</h2>
     <div class="form-container">
-        <form id="updateForm" action="/updateFiat" method="POST" onsubmit="if(window.pageDataCache) window.pageDataCache.clearAll(); if(window.markTransactionChanged) window.markTransactionChanged();">
+        <form id="updateForm" action="/updateFiat" method="POST" onsubmit="if(!window.confirmWalletCurrencyMatch(this)) return false; if(window.pageDataCache) window.pageDataCache.clearAll(); if(window.markTransactionChanged) window.markTransactionChanged();">
             <input type="hidden" id="updateTransId" name="transId">
             <input type="hidden" id="updateUserId" name="userId">
             <input type="hidden" id="updateReturnSection" name="returnSection" value="history">

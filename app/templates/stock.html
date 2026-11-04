@@ -1049,6 +1049,7 @@
                     const fromEl = document.getElementById(isUpdate ? 'updateFromWallet' : 'fromWallet');
                     const toEl = document.getElementById(isUpdate ? 'updateToWallet' : 'toWallet');
                     if (!_validateStockWalletRules(sideEl, fromEl, toEl)) return;
+                    if (!window.confirmWalletCurrencyMatch(form)) return;
                     clearError(input);
                     form.submit();
                 })();
@@ -1423,6 +1424,7 @@
                 if (w.walletType) label += ' - ' + w.walletType;
                 if (w.currency) label += ' - ' + w.currency;
                 opt.textContent = label;
+                opt.dataset.currency = String(w.currency || '').trim().toUpperCase();
                 sel.appendChild(opt);
             });
         });
