@@ -340,9 +340,12 @@ function computeDashboardDerived(data, cryptoPrices, stockPrices) {
         Object.keys(stockQtyMap).forEach(function(sym) {
             stockBase += Number(stockQtyMap[sym] || 0) * Number(stockPrices[sym] || 0);
         });
+        var cashWallet = Number(w.cashWallet || 0);
         var balanceBase = Number(w.cashBase || 0) + cryptoBase + stockBase;
         var fx = Number(w.fxBaseToWallet || 1);
-        var balanceWallet = balanceBase * fx;
+        // Keep cash in its native wallet currency. Only holdings valued in the
+        // app base currency need to be converted for the native-wallet display.
+        var balanceWallet = cashWallet + (cryptoBase + stockBase) * fx;
         walletBalances[w.walletId] = { balanceBase: balanceBase, balanceWallet: balanceWallet };
     });
 
