@@ -1152,7 +1152,16 @@
         );
         document.getElementById("updateQuantity").value = quantity;
         document.getElementById("updatePrice").value = price;
-        document.getElementById("updateCurrency").value = currency;
+        {
+            const el = document.getElementById("updateCurrency");
+            const savedCurrency = String(currency || '').trim().toUpperCase();
+            if (el && savedCurrency) {
+                if (!Array.from(el.options).some(option => option.value === savedCurrency)) {
+                    el.add(new Option(savedCurrency, savedCurrency));
+                }
+                el.value = savedCurrency;
+            }
+        }
         document.getElementById("updateFee").value = fee;
         {
             const el = document.getElementById("updateFeeCurrency");
@@ -1471,11 +1480,44 @@
             var qtyNum = toNumber(s.quantity);
             var priceNum = toNumber(s.price);
             var feeNum = toNumber(s.fee || 0);
-            var fallbackTotal = (qtyNum * priceNum) + feeNum;
-            var totalNum = toNumber(s.totalPaid);
-            if (s.totalPaid == null || s.totalPaid === '' || !isFinite(Number(s.totalPaid))) totalNum = fallbackTotal;
-            var totalCurrency = s.totalPaidCurrency || s.currency;
-            var totalText = formatNumber(totalNum, 2) + (totalCurrency ? ' ' + escapeHtml(totalCurrency) : '');
+            var tradeValue = toNumber(s.tradeValueOriginal);
+            var hasWalletTotal = s.totalPaidWallet != null && s.totalPaidWallet !== '';
+            var hasWalletParts = s.tradeValueWallet != null && s.tradeValueWallet !== ''
+                && s.feeWallet != null && s.feeWallet !== '';
+            var hasBaseParts = s.priceBase != null && s.priceBase !== ''
+                && s.feeBase != null && s.feeBase !== '';
+            var totalValue = hasBaseParts
+                ? (qtyNum * toNumber(s.priceBase)) + toNumber(s.feeBase)
+                : (hasWalletParts
+                    ? toNumber(s.tradeValueWallet) + toNumber(s.feeWallet)
+                    : (hasWalletTotal ? toNumber(s.totalPaidWallet) : toNumber(s.valuePaidBase)));
+            var walletCurrency = String(
+                s.currencyBase || s.baseCurrency || (hasWalletTotal
+                    ? (s.walletCurrency || '')
+                    : s.totalPaidCurrency || '')
+            ).trim();
+            if (s.tradeValueOriginal == null || s.tradeValueOriginal === '') {
+                tradeValue = qtyNum * priceNum;
+            }
+            var originalCurrency = String(s.currency || '').trim();
+            var feeCurrency = String(s.feeCurrency || s.currency || '').trim();
+            var totalText = isFinite(totalValue) && walletCurrency
+                ? formatNumber(totalValue, 2) + ' ' + walletCurrency
+                : 'Unavailable';
+            var feeMatchesTradeCurrency = originalCurrency && feeCurrency
+                && originalCurrency.toUpperCase() === feeCurrency.toUpperCase();
+            var valueMatchesWalletCurrency = originalCurrency && walletCurrency
+                && originalCurrency.toUpperCase() === walletCurrency.toUpperCase();
+            var totalOriginal = tradeValue + feeNum;
+            var isGbx = originalCurrency.toUpperCase() === 'GBX';
+            var transactionTotal = s.totalPaid != null && s.totalPaid !== ''
+                ? toNumber(s.totalPaid)
+                : totalOriginal;
+            var valueText = isGbx
+                ? formatNumber(tradeValue, 2) + ' ' + originalCurrency + ' ~ ' + totalText
+                : valueMatchesWalletCurrency
+                ? formatNumber(transactionTotal, 2) + ' ' + originalCurrency
+                : formatNumber(transactionTotal, 2) + ' ' + originalCurrency + ' ~ ' + totalText;
 
             return '<li data-id="' + escapeHtml(s.stockId || '') + '" data-userid="' + escapeHtml(s.userId || '') + '" data-tdate="' + escapeHtml(s.tdate || '') + '" data-stock="' + escapeHtml(s.stockName || '') + '" data-operation="' + escapeHtml(op) + '" data-qty="' + escapeHtml(s.quantity || '') + '" data-price="' + escapeHtml(s.price || '') + '" data-currency="' + escapeHtml(s.currency || '') + '" data-fee="' + escapeHtml(s.fee || 0) + '" data-feecurrency="' + escapeHtml(s.feeCurrency || s.currency || '') + '" data-note="' + escapeHtml(note) + '" data-from="' + escapeHtml(s.fromWallet || '') + '" data-to="' + escapeHtml(s.toWallet || '') + '">'
                 + '<div class="crypto-history-row">'
@@ -1486,8 +1528,8 @@
                 + '</div>'
                 + '<div class="crypto-history-right">'
                 + '<div class="crypto-history-amount">' + escapeHtml(s.quantity || '') + '</div>'
-                + '<div class="crypto-history-sub">' + totalText + '</div>'
-                + (note ? '<div class="crypto-history-sub">' + escapeHtml(note) + '</div>' : '')
+                + '<div class="stock-history-value-line"><span>' + escapeHtml(valueText) + '</span></div>'
+                + (note ? '<div class="crypto-history-sub stock-history-note">' + escapeHtml(note) + '</div>' : '')
                 + '</div>'
                 + '<div class="crypto-history-actions">'
                 + '<button class="btn-insert" type="button" onclick="editStockFromRow(this)">Show / Edit</button>'
@@ -1538,15 +1580,6 @@ document.addEventListener("DOMContentLoaded", function() {
         createFeeCurrency.value = createCurrency.value || 'EUR';
         createCurrency.addEventListener('change', function() {
             createFeeCurrency.value = createCurrency.value || 'EUR';
-        });
-    }
-
-    const updateCurrency = document.getElementById('updateCurrency');
-    const updateFeeCurrency = document.getElementById('updateFeeCurrency');
-    if (updateCurrency && updateFeeCurrency) {
-        updateFeeCurrency.value = updateCurrency.value || 'EUR';
-        updateCurrency.addEventListener('change', function() {
-            updateFeeCurrency.value = updateCurrency.value || 'EUR';
         });
     }
 

@@ -834,8 +834,11 @@ def crypto_data():
                 fee_in_tx_currency = fee * price
             else:
                 fee_in_tx_currency = fee * _get_fx_rate(fee_currency, tx_currency)
-            tx["totalPaid"] = float((quantity * price) + fee_in_tx_currency)
+            total_paid = (quantity * price) + fee_in_tx_currency
+            tx["totalPaid"] = float(total_paid)
             tx["totalPaidCurrency"] = tx_currency
+            tx["totalPaidBase"] = float(total_paid * _get_fx_rate(tx_currency, base_currency))
+            tx["totalPaidBaseCurrency"] = base_currency
         except Exception as e:
             print(f"Error calculating crypto transaction total: {e}")
 

@@ -60,6 +60,8 @@ def fiat_page():
                 fx_rate = _get_fx_rate(tx_currency, base_currency)
                 tx["amountSetting"] = float(amt_raw * fx_rate)
                 tx["feeSetting"] = float(fee_raw * fx_rate)
+                tx["totalOriginal"] = float(amt_raw + fee_raw)
+                tx["totalSetting"] = float((amt_raw + fee_raw) * fx_rate)
                 tx["settingCurrency"] = base_currency
             except Exception:
                 fx_warning = True

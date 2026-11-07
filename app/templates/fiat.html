@@ -2592,7 +2592,16 @@
 
                 <div class="crypto-history-right">
                     {% set _ccy = transaction.currency|default(base_currency|default('EUR'), true) %}
-                    <div class="crypto-history-amount">{{ transaction.amount|default(0) }}{% if _ccy %} {{ _ccy }}{% endif %}</div>
+                    {% set _amount = transaction.amount|default(0, true)|float %}
+                    {% set _fee = transaction.fee|default(0, true)|float %}
+                    {% set _total = transaction.totalOriginal|default(_amount + _fee, true)|float %}
+                    {% set _base_ccy = transaction.settingCurrency|default(base_currency|default('EUR'), true) %}
+                    {% set _same_ccy = _ccy|upper == _base_ccy|upper %}
+                    {% if _same_ccy %}
+                    <div class="crypto-history-amount">{{ '%.2f'|format(_total) }}{% if _ccy %} {{ _ccy }}{% endif %}</div>
+                    {% else %}
+                    <div class="crypto-history-amount">{{ '%.2f'|format(_total) }} {{ _ccy }} ~ {{ '%.2f'|format(transaction.totalSetting|default(0, true)|float) }} {{ _base_ccy }}</div>
+                    {% endif %}
                     {% if transaction.note %}
                     <div class="crypto-history-sub">{{ transaction.note }}</div>
                     {% endif %}

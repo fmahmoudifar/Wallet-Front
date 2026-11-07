@@ -959,7 +959,8 @@ html[data-theme="dark"] #loansList li.crypto-group-header,
 html[data-theme="dark"] #transList .crypto-history-sub,
 html[data-theme="dark"] #templateList .crypto-history-sub,
 html[data-theme="dark"] #transList li.crypto-group-header,
-html[data-theme="dark"] #stockList .crypto-history-sub {
+html[data-theme="dark"] #stockList .crypto-history-sub,
+html[data-theme="dark"] #stockList .stock-history-value-line {
     color: var(--muted);
 }
 
@@ -1808,6 +1809,18 @@ button.pct-positive:hover {
 
 #stockList .crypto-history-right {
     text-align: right;
+}
+
+#stockList .stock-history-value-line {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 180px;
+    text-align: right;
+    color: #666;
+    font-weight: 600;
+    font-size: 13px;
+    margin-top: 2px;
 }
 
 #stockList .crypto-history-amount {

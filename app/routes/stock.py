@@ -540,6 +540,11 @@ def stock_data():
         print(f"Error fetching stocks/wallets: {e}")
 
     # Convert transaction price/fee/value into website/base currency for portfolio display.
+    wallet_by_id = {
+        str(w.get("walletId")): w
+        for w in wallets
+        if w.get("walletId")
+    }
     for s in stocks:
         try:
             tx_ccy_raw = _normalize_currency(s.get("currency"), base_currency)
@@ -554,14 +559,32 @@ def stock_data():
             fx_price = _get_fx_rate(tx_ccy, base_currency)
             fx_fee = _get_fx_rate(fee_ccy, base_currency)
 
+            operation = str(s.get("operation") or s.get("side") or "buy").strip().lower()
+            wallet_id = (
+                s.get("toWallet") or s.get("fromWallet")
+                if operation == "sell"
+                else s.get("fromWallet") or s.get("toWallet")
+            )
+            wallet = wallet_by_id.get(str(wallet_id)) or {}
+            wallet_currency = _normalize_currency(wallet.get("currency"), base_currency)
+            fx_price_wallet = _get_fx_rate(tx_ccy, wallet_currency)
+            fx_fee_wallet = _get_fx_rate(fee_ccy, wallet_currency)
+
             s["currencyBase"] = base_currency
             s["priceBase"] = float(price_major * fx_price)
             s["feeBase"] = float(fee_major * fx_fee)
             s["valuePaidBase"] = float((qty * price_major * fx_price) + (fee_major * fx_fee))
             s["totalPaid"] = float((qty * price_major) + (fee_major * _get_fx_rate(fee_ccy, tx_ccy)))
             s["totalPaidCurrency"] = tx_ccy
+            s["tradeValueOriginal"] = float(qty * price_raw)
+            s["tradeValueWallet"] = float(qty * price_major * fx_price_wallet)
+            s["feeWallet"] = float(fee_major * fx_fee_wallet)
+            s["totalPaidWallet"] = float(s["tradeValueWallet"] + s["feeWallet"])
+            s["walletCurrency"] = wallet_currency
             s["baseCurrency"] = base_currency
-            s["feeCurrency"] = fee_ccy
+            # Keep the saved code for history/editing; fee_ccy is the scaled
+            # calculation currency and may turn GBX into GBP.
+            s["feeCurrency"] = fee_ccy_raw
         except Exception:
             fx_warning = True
 
