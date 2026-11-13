@@ -198,8 +198,8 @@ def _wallet_name_candidates(wallets):
     return candidates
 
 
-def _resolve_wallet_name(wallet_candidates, wallet_name, transaction_currency):
-    """Resolve a wallet name, using currency only when the name is duplicated."""
+def _resolve_wallet_name(wallet_candidates, wallet_name, asset_type, transaction_currency):
+    """Resolve a wallet name by name, asset wallet type, then currency."""
     name = str(wallet_name or "").strip().lower()
     candidates = wallet_candidates.get(name, [])
     if not candidates:
@@ -207,14 +207,24 @@ def _resolve_wallet_name(wallet_candidates, wallet_name, transaction_currency):
     if len(candidates) == 1:
         return candidates[0]["walletId"], ""
 
+    expected_type = ASSET_WALLET_TYPES.get(asset_type, "")
+    type_matches = [
+        wallet for wallet in candidates
+        if str(wallet.get("walletType", "")).strip().lower() == expected_type.lower()
+    ]
+    if len(type_matches) == 1:
+        return type_matches[0]["walletId"], ""
+    if not type_matches:
+        return None, f'wallet "{wallet_name}" is ambiguous; no matching wallet type for {asset_type}'
+
     currency = str(transaction_currency or "").strip().lower()
     matches = [
-        wallet for wallet in candidates
+        wallet for wallet in type_matches
         if str(wallet.get("currency", "")).strip().lower() == currency
     ]
     if len(matches) == 1:
         return matches[0]["walletId"], ""
-    return None, f'wallet "{wallet_name}" is ambiguous; no unique wallet matches currency "{transaction_currency}"'
+    return None, f'wallet "{wallet_name}" is ambiguous; no unique wallet matches type "{expected_type}" and currency "{transaction_currency}"'
 
 
 def _parse_date(s):
@@ -474,7 +484,6 @@ def import_csv(asset_type):
 
         # Resolve wallet names to IDs if this asset type has wallet columns
         has_wallet_cols = any(f in WALLET_FIELDS for f, _ in columns)
-        # Import wallet type filtering is intentionally deferred until the rules are finalized.
         wallet_candidates = _wallet_name_candidates(_fetch_wallets(user_id)) if has_wallet_cols else {}
 
         imported = 0
@@ -499,7 +508,8 @@ def import_csv(asset_type):
                     resolved, wallet_error = _resolve_wallet_name(
                         wallet_candidates,
                         wallet_name,
-                        record.get("currency", "") if asset_type == "fiat" else "",
+                        asset_type,
+                        record.get("currency", ""),
                     )
                     if wallet_error:
                         skip = True
