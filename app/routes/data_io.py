@@ -148,6 +148,16 @@ REQUIRED_FIELDS = {
 
 DATE_FIELDS = {"tdate", "ddate"}
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_INPUT_FORMATS = (
+    "%d-%b-%Y",
+    "%d %b %Y",
+    "%d-%B-%Y",
+    "%d %B %Y",
+    "%b-%d-%Y",
+    "%b %d %Y",
+    "%B-%d-%Y",
+    "%B %d %Y",
+)
 
 
 def _derive_position(counterparty, currency, tdate):
@@ -227,8 +237,34 @@ def _resolve_wallet_name(wallet_candidates, wallet_name, asset_type, transaction
     return None, f'wallet "{wallet_name}" is ambiguous; no unique wallet matches type "{expected_type}" and currency "{transaction_currency}"'
 
 
+def _normalize_import_date(value, us_format=False):
+    """Normalize supported import date formats to the storage format."""
+    value = str(value or "").strip()
+    if not value:
+        return ""
+
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "")).date()
+        return parsed.strftime("%Y-%m-%d")
+    except ValueError:
+        pass
+
+    numeric_formats = (
+        ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y", "%m/%d/%y", "%m-%d-%y", "%m.%d.%y")
+        if us_format
+        else ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d-%m-%y", "%d.%m.%y")
+    )
+    year_first_formats = ("%Y/%m/%d", "%Y.%m.%d")
+    for date_format in (*numeric_formats, *year_first_formats, *DATE_INPUT_FORMATS):
+        try:
+            return datetime.strptime(value, date_format).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return value
+
+
 def _parse_date(s):
-    """Parse a date string (YYYY-MM-DD or ISO) into a date object, or None."""
+    """Parse a normalized date string (YYYY-MM-DD) into a date object, or None."""
     s = (s or "").strip()
     if not s:
         return None
@@ -467,6 +503,7 @@ def import_csv(asset_type):
 
     user_id = user.get("username")
     columns = cfg["columns"]
+    us_format = request.form.get("usDateFormat") == "1"
 
     # Build reverse mapping: "User Label" → "internal_field"
     label_to_field = {label: field for field, label in columns}
@@ -498,6 +535,8 @@ def import_csv(asset_type):
                 internal_field = label_to_field.get(header_clean)
                 if internal_field:
                     val = (value or "").strip()
+                    if internal_field in DATE_FIELDS:
+                        val = _normalize_import_date(val, us_format)
                     record[internal_field] = val
 
             if not skip:
