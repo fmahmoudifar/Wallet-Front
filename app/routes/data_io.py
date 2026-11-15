@@ -147,6 +147,7 @@ REQUIRED_FIELDS = {
 }
 
 DATE_FIELDS = {"tdate", "ddate"}
+NUMERIC_IMPORT_FIELDS = {"amount", "receivedAmount", "fee", "quantity", "price"}
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATE_INPUT_FORMATS = (
     "%d-%b-%Y",
@@ -261,6 +262,12 @@ def _normalize_import_date(value, us_format=False):
         except ValueError:
             continue
     return value
+
+
+def _normalize_import_number(value):
+    """Normalize signed import numbers to their unsigned form."""
+    value = str(value or "").strip()
+    return re.sub(r"^[+-]", "", value)
 
 
 def _parse_date(s):
@@ -537,6 +544,8 @@ def import_csv(asset_type):
                     val = (value or "").strip()
                     if internal_field in DATE_FIELDS:
                         val = _normalize_import_date(val, us_format)
+                    elif internal_field in NUMERIC_IMPORT_FIELDS:
+                        val = _normalize_import_number(val)
                     record[internal_field] = val
 
             if not skip:
