@@ -65,7 +65,6 @@ LOAN_COLUMNS = [
     ("type", "Type"),
     ("action", "Action"),
     ("counterparty", "Counterparty"),
-    ("position", "Position"),
     ("amount", "Amount"),
     ("currency", "Currency"),
     ("fromWallet", "From Wallet"),
@@ -125,8 +124,8 @@ SAMPLE_ROWS = {
         {"Date": "2025-02-10", "Symbol": "MSFT", "Side": "buy", "Quantity": "5", "Price": "420.00", "Currency": "USD", "Fee": "1", "Fee Currency": "USD", "From Wallet": "Bank Account", "To Wallet": "IBKR", "Note": "Microsoft shares"},
     ],
     "loans": [
-        {"Date": "2025-01-01", "Type": "borrow", "Action": "new", "Counterparty": "ABC Bank", "Position": "ABC Bank | EUR | 2025-01-01", "Amount": "10000", "Currency": "EUR", "From Wallet": "", "To Wallet": "My Bank", "Fee": "50", "Due Date": "2026-01-01", "Note": "Personal loan"},
-        {"Date": "2025-03-01", "Type": "borrow", "Action": "repay", "Counterparty": "ABC Bank", "Position": "ABC Bank | EUR | 2025-01-01", "Amount": "500", "Currency": "EUR", "From Wallet": "My Bank", "To Wallet": "", "Fee": "0", "Due Date": "", "Note": "Monthly payment"},
+        {"Date": "2025-01-01", "Type": "borrow", "Action": "new", "Counterparty": "ABC Bank", "Amount": "10000", "Currency": "EUR", "From Wallet": "", "To Wallet": "My Bank", "Fee": "50", "Due Date": "2026-01-01", "Note": "Personal loan"},
+        {"Date": "2025-03-01", "Type": "borrow", "Action": "repay", "Counterparty": "ABC Bank", "Amount": "500", "Currency": "EUR", "From Wallet": "My Bank", "To Wallet": "", "Fee": "0", "Due Date": "", "Note": "Monthly payment"},
     ],
 }
 
@@ -321,18 +320,6 @@ def _validate_import_record(asset_type, record):
             for wallet_field in ("fromWallet", "toWallet"):
                 if not str(record.get(wallet_field, "")).strip():
                     return f"required field missing: {wallet_field}"
-
-    if asset_type == "loans":
-        loan_type = str(record.get("type", "")).strip().lower()
-        action = str(record.get("action", "")).strip().lower()
-        required_wallet = {
-            ("borrow", "new"): "toWallet",
-            ("borrow", "repay"): "fromWallet",
-            ("lend", "new"): "fromWallet",
-            ("lend", "repay"): "toWallet",
-        }.get((loan_type, action))
-        if required_wallet and not str(record.get(required_wallet, "")).strip():
-            return f"required field missing: {required_wallet}"
 
     for field in DATE_FIELDS:
         value = str(record.get(field, "")).strip()
@@ -533,6 +520,7 @@ def import_csv(asset_type):
         imported = 0
         errors = 0
         skipped_rows = []
+        prepared_records = []
 
         for row_num, row in enumerate(reader, start=2):
             record = {cfg["id_field"]: str(uuid.uuid4()), "userId": user_id}
@@ -574,18 +562,62 @@ def import_csv(asset_type):
                 errors += 1
                 continue
 
-            # Auto-derive position for loans if missing
-            if asset_type == "loans" and not record.get("position"):
-                record["position"] = _derive_position(
-                    record.get("counterparty"),
-                    record.get("currency"),
-                    record.get("tdate"),
+            prepared_records.append((row_num, record))
+
+        if asset_type == "loans":
+            # Position is internal: find the earliest opening transaction for
+            # each type/counterparty/currency across existing and imported rows.
+            openings = {}
+
+            def loan_group_key(record):
+                return (
+                    str(record.get("type") or "borrow").strip().lower() or "borrow",
+                    str(record.get("counterparty") or "").strip().casefold(),
+                    str(record.get("currency") or "EUR").strip().upper() or "EUR",
                 )
 
-            # Send empty position as None so the backend stores it correctly
-            if asset_type == "loans" and not record.get("position"):
-                record["position"] = None
+            existing_loans = []
+            try:
+                existing_resp = requests.get(
+                    f"{API_URL}/loans", params={"userId": user_id}, auth=aws_auth, timeout=15
+                )
+                if existing_resp.status_code == 200:
+                    existing_loans = filter_records_by_user(
+                        existing_resp.json().get("loans", []), user_id
+                    )
+            except Exception as e:
+                print(f"Could not fetch existing loans for CSV position matching: {e}")
 
+            candidates = []
+            for existing in existing_loans:
+                if str(existing.get("action") or "new").strip().lower() not in ("", "new"):
+                    continue
+                date = str(existing.get("tdate") or "").strip()[:10]
+                group = loan_group_key(existing)
+                position = str(existing.get("position") or "").strip() or _derive_position(
+                    existing.get("counterparty"), group[2], date
+                )
+                if date and position and group[1]:
+                    candidates.append((group, date, position, 0))
+
+            for row_num, record in prepared_records:
+                if str(record.get("action") or "new").strip().lower() != "new":
+                    continue
+                date = str(record.get("tdate") or "").strip()[:10]
+                group = loan_group_key(record)
+                position = _derive_position(record.get("counterparty"), group[2], date)
+                if date and position and group[1]:
+                    candidates.append((group, date, position, row_num))
+
+            for group, date, position, source_order in sorted(
+                candidates, key=lambda item: (item[0], item[1], item[3])
+            ):
+                openings.setdefault(group, position)
+
+            for _, record in prepared_records:
+                record["position"] = openings.get(loan_group_key(record)) or None
+
+        for row_num, record in prepared_records:
             try:
                 resp = requests.post(
                     f"{API_URL}{cfg['post_path']}",
