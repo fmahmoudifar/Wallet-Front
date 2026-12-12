@@ -148,7 +148,7 @@
                     </div>
                 </div>
                 <div style="display:flex;gap:8px;margin-top:12px;">
-                    <button type="button" class="btn-clear" data-position-action="add" data-type="{{ p.type|e }}" data-position="{{ p.position|e }}" data-counterparty="{{ p.counterparty|e }}" data-currency="{{ p.currency|e }}">Add</button>
+                    <button type="button" class="btn-insert pct-positive" data-position-action="add" data-type="{{ p.type|e }}" data-position="{{ p.position|e }}" data-counterparty="{{ p.counterparty|e }}" data-currency="{{ p.currency|e }}">Add</button>
                     <button type="button" class="btn-clear" data-position-action="repay" data-type="{{ p.type|e }}" data-position="{{ p.position|e }}" data-counterparty="{{ p.counterparty|e }}" data-currency="{{ p.currency|e }}" {% if _is_paid_off %}disabled title="This position is paid off"{% endif %}>Repay</button>
                 </div>
             </div>
