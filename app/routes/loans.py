@@ -99,27 +99,6 @@ def loans_page():
         print(f"Error fetching loans: {e}")
         loans = []
 
-    # --- Counterparties list (for autocomplete) ---
-    counterparties_map = {}
-    try:
-        for row in loans or []:
-            raw = row.get("counterparty")
-            s = (str(raw) if raw is not None else "").strip()
-            if not s or s.lower() == "none":
-                continue
-            key = s.lower()
-            # Keep the first-seen capitalization to be stable.
-            if key not in counterparties_map:
-                counterparties_map[key] = s
-    except Exception:
-        counterparties_map = {}
-
-    counterparties = list(counterparties_map.values())
-    try:
-        counterparties.sort(key=lambda x: (x or "").lower())
-    except Exception:
-        pass
-
     # --- Fetch wallets (for dropdowns + id->name mapping) ---
     try:
         w_resp = requests.get(f"{API_URL}/wallets", params={"userId": user_id}, auth=aws_auth, timeout=12)
@@ -401,7 +380,6 @@ def loans_page():
         receive_totals={k: float(v) for k, v in (receive_totals or {}).items() if v is not None},
         owe_totals={k: float(v) for k, v in (owe_totals or {}).items() if v is not None},
         loan_positions=loan_positions,
-        counterparties=counterparties,
         positions_catalog=positions_catalog,
     )
 
@@ -556,6 +534,98 @@ def delete_loan_transaction(loan_id):
 
     user_id = user.get("username")
     return_section = (request.form.get("returnSection") or "history").strip() or "history"
+    # Protect a position's opening transaction while repayments still refer to it.
+    try:
+        list_resp = requests.get(
+            f"{API_URL}/loans", params={"userId": user_id}, auth=aws_auth, timeout=12
+        )
+        if list_resp.status_code != 200:
+            return redirect(url_for("loans.loans_page", view=return_section, deleteCheck="failed"))
+        user_loans = filter_records_by_user(list_resp.json().get("loans", []), user_id)
+    except Exception as e:
+        print(f"[Loans] Could not verify repayments before delete: {e}")
+        return redirect(url_for("loans.loans_page", view=return_section, deleteCheck="failed"))
+
+    target = next(
+        (row for row in user_loans if str(row.get("loanId") or row.get("id") or "") == str(loan_id)),
+        None,
+    )
+    if not target:
+        return redirect(url_for("loans.loans_page", view=return_section, deleteCheck="failed"))
+    target_action = str(target.get("action") or "new").strip().lower() or "new"
+    if target_action == "new":
+        target_type = str(target.get("type") or "borrow").strip().lower() or "borrow"
+        target_party = str(target.get("counterparty") or "").strip().lower()
+        target_currency = str(target.get("currency") or "EUR").strip().upper() or "EUR"
+        target_date = str(target.get("tdate") or "").strip()
+        target_position = str(target.get("position") or "").strip() or _derive_position(
+            target.get("counterparty") or "—", target_currency, target_date
+        )
+
+        def _position_key(row):
+            row_type = str(row.get("type") or "borrow").strip().lower() or "borrow"
+            row_currency = str(row.get("currency") or "EUR").strip().upper() or "EUR"
+            row_position = str(row.get("position") or "").strip() or _derive_position(
+                row.get("counterparty") or "—", row_currency, str(row.get("tdate") or "").strip()
+            )
+            return row_type, row_position
+
+        position_new_rows = [
+            row for row in user_loans
+            if (str(row.get("action") or "new").strip().lower() or "new") == "new"
+            and _position_key(row) == (target_type, target_position)
+        ]
+        opening_row = min(
+            position_new_rows,
+            key=lambda row: (
+                _safe_date_key(str(row.get("tdate") or "")),
+                str(row.get("tdate") or ""),
+                str(row.get("loanId") or row.get("id") or ""),
+            ),
+            default=None,
+        )
+        legacy_group_opening = min(
+            [
+                row for row in user_loans
+                if (str(row.get("action") or "new").strip().lower() or "new") == "new"
+                and (str(row.get("type") or "borrow").strip().lower() or "borrow") == target_type
+                and str(row.get("counterparty") or "").strip().lower() == target_party
+                and (str(row.get("currency") or "EUR").strip().upper() or "EUR") == target_currency
+            ],
+            key=lambda row: (
+                _safe_date_key(str(row.get("tdate") or "")),
+                str(row.get("tdate") or ""),
+                str(row.get("loanId") or row.get("id") or ""),
+            ),
+            default=None,
+        )
+
+        has_repayments = False
+        if opening_row is target:
+            for row in user_loans:
+                if str(row.get("action") or "").strip().lower() != "repay":
+                    continue
+                repay_type = str(row.get("type") or "borrow").strip().lower() or "borrow"
+                if repay_type != target_type:
+                    continue
+                repay_position = str(row.get("position") or "").strip()
+                if repay_position == target_position:
+                    has_repayments = True
+                    break
+                if not repay_position and legacy_group_opening is opening_row:
+                    # Legacy repayments are allocated FIFO by party and currency.
+                    repay_party = str(row.get("counterparty") or "").strip().lower()
+                    repay_currency = str(row.get("currency") or "EUR").strip().upper() or "EUR"
+                    if repay_party == target_party and repay_currency == target_currency:
+                        has_repayments = True
+                        break
+
+        if has_repayments:
+            return redirect(url_for(
+                "loans.loans_page", view=return_section,
+                deleteCheck="repayments", editLoan=loan_id,
+            ))
+
     data = {
         "loanId": loan_id,
         "userId": user_id,
